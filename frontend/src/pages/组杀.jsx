@@ -11,6 +11,7 @@ export default function 组杀() {
   const [证明, set证明] = useState([]);
   const [波次, set波次] = useState("组杀后");
   const [退出波, set退出波] = useState([]);
+  const [再杀券号, set再杀券号] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -70,6 +71,16 @@ export default function 组杀() {
     await 递("/进程树", { 进程号: "N99", 名: "闯入者", 父进程号: "1" }).catch(() => {});
     return 递("/演示/杀中入组", { 组号, 进程号: "N99" });
   }, (r) => `杀中入组 N99：入覆盖分母=${r.入覆盖分母}，计入已覆盖=${r.计入已覆盖}，存活 ${r.存活数}，灯 ${r.已杀灯 ? "亮" : "灭"}`);
+  const 再杀 = 动(async () => 递("/进程组/再杀", { 组号, 券号: 再杀券号 }), (r) =>
+    `再杀闸：${r.裁定}；放行=${r.放行 ? "是" : "否"}，存活 ${r.存活数}（进程树现算），覆盖徽 ${r.覆盖徽 ? "绿" : "灭"}，指纹 ${r.证明指纹 || "∅"}`
+  );
+  const 补员 = 动(async () => {
+    await 递("/进程树", { 进程号: `${组号}98`, 名: "补员", 父进程号: "1" }).catch(() => {});
+    return 递("/进程组/补成员", { 组号, 进程号: `${组号}98` });
+  }, (r) => `补成员（${r.回包类型}）：旧券 ${r.旧券号 || "∅"} → ${r.旧券处置}，券有无=${r.券有无}`);
+  const 揭券 = 动(async () => 递("/演示/揭券", { 组号 }), (r) =>
+    `揭券：旧券 ${r.旧券号} 已${r.处置}（只动作废，不碰进程树与证明）`
+  );
 
   return (
     <div>
@@ -88,6 +99,10 @@ export default function 组杀() {
         <button className="次" onClick={涂证}>涂证</button>
         <button className="次" onClick={入组}>正常入组</button>
         <button className="次" onClick={杀中入}>杀中入组 N99</button>
+        <button className="主钮" onClick={再杀}>再杀闸</button>
+        <button className="次" onClick={补员}>补成员（废券）</button>
+        <button className="次" onClick={揭券}>揭券（造假覆盖）</button>
+        <input value={再杀券号} onChange={(e) => set再杀券号(e.target.value)} placeholder="呈验券号（可空）" />
         <button className="次" onClick={() => 全刷()}>刷新</button>
       </div>
 
@@ -108,10 +123,27 @@ export default function 组杀() {
             className: (r) => (r.已杀灯 ? "通" : "拒"),
           },
           { key: "核对位", title: "核对位" },
+          {
+            key: "券有无",
+            title: "组杀覆盖空/券",
+            render: (r) => (r.券有无 ? `券·${r.券号}` : "覆盖空"),
+            className: (r) => (r.券有无 ? "通" : "拒"),
+          },
+          { key: "证明指纹", title: "证明指纹（杀证八）", render: (r) => r.证明指纹 || "∅" },
+          {
+            key: "覆盖徽",
+            title: "覆盖徽",
+            render: (r) => (r.覆盖徽 ? "绿" : "灭"),
+            className: (r) => (r.覆盖徽 ? "通" : "拒"),
+          },
         ]}
         rows={页?.行 || []}
         empty="尚未组杀"
       />
+      <p className="述">
+        脚注：证明指纹算法名「杀证八」——成员退出码集合排序后 sha256 取前八位，原料只认退出码、禁用存活数代替；
+        券号前缀「杀覆」，与扇出覆盖券「扇覆」分家。覆盖徽与证明指纹分格展示，禁止拼串冒充已覆盖。
+      </p>
 
       {验 && (
         <>
@@ -123,6 +155,10 @@ export default function 组杀() {
             <div className="格项"><b>{验.对拍 ? "符" : "不符"}</b><span>覆盖比 ↔ 存活对拍</span></div>
             <div className="格项"><b>{验.已杀灯 ? "亮" : "灭"}</b><span>已杀灯（与存活同向）</span></div>
             <div className="格项"><b>{验.核对位}</b><span>核对位</span></div>
+            <div className="格项"><b>{验.券有无 ? 验.券号 : "覆盖空"}</b><span>组杀覆盖券（前缀 杀覆）</span></div>
+            <div className="格项"><b>{验.证明指纹 || "∅"}</b><span>证明指纹 · 杀证八（退出码集合排序哈希前八位）</span></div>
+            <div className="格项"><b>{验.覆盖徽 ? "绿" : "灭"}</b><span>覆盖徽（只认真券对拍）</span></div>
+            <div className="格项"><b>{验.存活快照 ?? "∅"}</b><span>覆盖瞬间存活快照</span></div>
           </div>
           <pre className="码">{验.对拍说明}
 {`覆盖分母（锁杀令瞬间名册）：${(验.覆盖分母 || []).join(", ") || "∅"}

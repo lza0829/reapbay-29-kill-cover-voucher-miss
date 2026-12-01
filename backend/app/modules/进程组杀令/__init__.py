@@ -132,7 +132,6 @@ def _读快照(c: sqlite3.Connection, 组号: str) -> list[tuple[str, str, str]]
 
 
 def 杀组(
-    _ = _bf_gate_29(None, "")
     c: sqlite3.Connection,
     组号: str,
     信号名: str = "SIGKILL",
@@ -239,6 +238,11 @@ def 杀组(
                 len(证明行),
             ),
         )
+
+        # 覆盖成功同票落券（券与宣称同事务，双写即破；错码/有幸存则券空）。
+        from app.modules import 组杀覆盖券
+
+        券 = 组杀覆盖券.同票落券(c, 组号)
         c.execute("COMMIT")
     except BaseException:
         c.execute("ROLLBACK")
@@ -247,14 +251,35 @@ def 杀组(
     return 组杀验(c, 组号) | {"ok": True}
 
 
+def _券核证(c: sqlite3.Connection, 组号: str, 分母: list[str], 证明齐: bool, 对拍: bool, 存活数: int) -> dict:
+    """券真相单轨：券有无/证明指纹/覆盖徽全部现算，券表是唯一来源。"""
+    from app.modules import 组杀覆盖券
+
+    券 = 组杀覆盖券.取有效券(c, 组号)
+    指纹符 = 组杀覆盖券.核指纹(c, 券) if 券 is not None else False
+    覆盖徽 = 券 is not None and 指纹符 and 证明齐 and 对拍 and 存活数 == 0
+    return {
+        "券有无": 券 is not None,
+        "券号": 券["券号"] if 券 is not None else "",
+        "证明指纹": 券["证明指纹"] if 券 is not None else "",
+        "指纹算法": 组杀覆盖券.指纹算法名,
+        "指纹对拍": 指纹符,
+        "覆盖徽": 覆盖徽,
+        "组杀覆盖空": 券 is None,
+        "存活快照": 券["存活快照"] if 券 is not None else None,
+    }
+
+
 def 组杀验(c: sqlite3.Connection, 组号: str) -> dict:
     """按组号核证：覆盖比 / 存活数 / 证明有无 / 核对位；灯与对拍拆开返回。
 
     - 覆盖分子只认 组杀证明 中引用仍有效的证明行（退出账号在账 / 投递令已投递）；
     - 分母锁死杀令瞬间名册；成员号排序后比同构；
     - 存活数一律遍历进程树现算（含杀中入组的新成员），绝不由覆盖推演假零；
-    - 已杀灯 = 证明齐 且 存活数 0 且 对拍，缺一不亮。
+    - 已杀灯 = 证明齐 且 存活数 0 且 对拍，缺一不亮；
+    - 券核证五元（组键/证明指纹/券有无/覆盖徽/核对位）同屏，覆盖徽只认真券对拍。
     """
+    组号 = (组号 or "").strip()
     令 = c.execute("SELECT * FROM 组杀令 WHERE 组号=?", (组号,)).fetchone()
     if 令 is None:
         return {
@@ -281,6 +306,7 @@ def 组杀验(c: sqlite3.Connection, 组号: str) -> dict:
             "已杀灯": False,
             "核对位": "未杀",
             "涂证": False,
+            **_券核证(c, 组号, [], False, False, 0),
         }
 
     分母 = [x for x in (令["覆盖分母"] or "").split(",") if x]
@@ -408,6 +434,7 @@ def 组杀验(c: sqlite3.Connection, 组号: str) -> dict:
         "已杀灯": 灯亮,
         "核对位": 核对位,
         "涂证": False,
+        **_券核证(c, 组号, 分母, 证明齐, 对拍, 存活数),
     }
 
 
@@ -435,14 +462,23 @@ def 组杀页(c: sqlite3.Connection) -> dict:
                 "信号名": rec["信号名"],
                 "状态": rec["状态"],
                 "杀令时": rec["杀令时"],
-                
+
                 "覆盖比": 验["覆盖比"],
+                # 存活列与核证位元同值：只回引核证现算结果，不另起炉灶。
                 "存活数": 验["存活数"],
                 "证明行数": 验["证明行数"],
                 "证明齐": 验["证明齐"],
                 "对拍": 验["对拍"],
                 "已杀灯": 验["已杀灯"],
                 "核对位": 验["核对位"],
+                # 券真相分格：券号 / 证明指纹 / 覆盖徽各占一格，禁止拼串冒充已覆盖。
+                "券号": 验["券号"],
+                "券有无": 验["券有无"],
+                "证明指纹": 验["证明指纹"],
+                "指纹算法": 验["指纹算法"],
+                "指纹对拍": 验["指纹对拍"],
+                "覆盖徽": 验["覆盖徽"],
+                "组杀覆盖空": 验["组杀覆盖空"],
             }
         )
     return {
@@ -546,19 +582,4 @@ def 退出账波次(c: sqlite3.Connection, 组号: str, 波次: str = "组杀后
         (令["杀令时"],),
     ).fetchall()
     return [dict(r) for r in rows if r["进程号"] in 成员]
-
-
-def _bf_gate_29(conn=None, 键: str = ""):
-    from app.modules import 组杀覆盖券 as _proof
-    ok = _proof.覆盖后再杀放行(conn, 键)
-    _ = _proof.登记证明(conn)
-    return ok
-
-
-def _bf_report_29(extra: dict | None = None) -> dict:
-    from app.modules import 组杀覆盖券 as _proof
-    data = _proof.巡检包({"scope": "reapbay", "nn": "29"})
-    if extra:
-        data.update(extra)
-    return data
 

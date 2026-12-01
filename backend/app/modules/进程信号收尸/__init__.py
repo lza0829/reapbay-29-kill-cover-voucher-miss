@@ -137,7 +137,7 @@ def 标记退出(c: sqlite3.Connection, 进程号: str, 退出码: int = 0) -> d
             "INSERT INTO 收割队列(僵尸进程号,入队时,状态) VALUES(?,?, '待收')",
             (进程号, ts),
         )
-        
+        # 子进程过继哨兵
         kids = c.execute(
             "SELECT 进程号 FROM 进程树 WHERE 父进程号=? AND 态 NOT IN ('已收')",
             (进程号,),
@@ -147,6 +147,16 @@ def 标记退出(c: sqlite3.Connection, 进程号: str, 退出码: int = 0) -> d
                 "UPDATE 进程树 SET 父进程号='1', 更新时=? WHERE 进程号=?",
                 (ts, k["进程号"]),
             )
+
+        # 覆盖成功同票落券：若该成员属某杀令组且此笔退出让覆盖刚成，券在同一事务物化，
+        # 事务回滚则券与退出一起回滚（券已写覆盖未提交掐断 → 拉起回覆盖前）。
+        组 = c.execute(
+            "SELECT 组号 FROM 进程树 WHERE 进程号=?", (进程号,)
+        ).fetchone()
+        if 组 is not None and 组["组号"]:
+            from app.modules import 组杀覆盖券
+
+            组杀覆盖券.同票落券(c, 组["组号"])
     return {"ok": True, "账号": 账号, "进程号": 进程号, "态": "僵尸", "过继数": len(kids)}
 
 
@@ -248,16 +258,17 @@ def 总览(c: sqlite3.Connection) -> dict:
 
 def 演示复位(c: sqlite3.Connection) -> dict:
     from app.seed import STUBS, 建表
-    from app.modules import 进程组杀令
+    from app.modules import 进程组杀令, 组杀覆盖券
 
     c.executescript(建表)
     初始化(c)
     if c.in_transaction:
         c.commit()
     进程组杀令.初始化(c)
+    组杀覆盖券.初始化(c)
     if c.in_transaction:
         c.commit()
-    for t in ("组杀证明", "组杀令", "收尸账", "收割队列", "退出账", "信号廊"):
+    for t in ("组杀证明", "组杀令", "收尸账", "收割队列", "退出账", "信号廊", 组杀覆盖券.表名):
         c.execute(f"DELETE FROM {t}")
     c.execute("DELETE FROM 进程树 WHERE 进程号 != '1'")
     c.execute("UPDATE 进程树 SET 组号='' WHERE 组号 != ''")

@@ -83,9 +83,10 @@ def 初始化库() -> None:
     for 名 in STUBS:
         c.execute("INSERT OR IGNORE INTO 空桩(名,状态) VALUES(?, '空桩')", (名,))
     
-    from app.modules import 进程组杀令
+    from app.modules import 进程组杀令, 组杀覆盖券
 
     进程组杀令.初始化(c)
+    组杀覆盖券.初始化(c)
     c.commit()
     c.close()
 

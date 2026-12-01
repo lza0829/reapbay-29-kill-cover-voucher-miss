@@ -84,6 +84,19 @@ export default function 收尸验() {
             className: (r) => (r.已杀灯 ? "通" : "拒"),
           },
           { key: "核对位", title: "核对位" },
+          {
+            key: "券有无",
+            title: "组杀覆盖券",
+            render: (r) => (r.券有无 ? `券·${r.券号}` : "覆盖空"),
+            className: (r) => (r.券有无 ? "通" : "拒"),
+          },
+          { key: "证明指纹", title: "证明指纹（杀证八）", render: (r) => r.证明指纹 || "∅" },
+          {
+            key: "覆盖徽",
+            title: "覆盖徽",
+            render: (r) => (r.覆盖徽 ? "绿" : "灭"),
+            className: (r) => (r.覆盖徽 ? "通" : "拒"),
+          },
         ]}
         rows={组}
         empty="尚未组杀"

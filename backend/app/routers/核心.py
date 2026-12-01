@@ -20,8 +20,6 @@ def 健康():
 
 @api.get("/总览")
 def 总览():
-    from app.modules import 组杀覆盖券 as _bf_29
-    _ = _bf_29.覆盖后再杀放行(None, "")
     c = 连接()
     try:
         return 进程信号收尸.总览(c)
@@ -54,8 +52,6 @@ class 进程入(BaseModel):
 
 @api.post("/进程树")
 def 写进程(body: 进程入):
-    from app.modules import 组杀覆盖券 as _bf_29
-    _ = _bf_29.覆盖后再杀放行(None, "")
     c = 连接()
     try:
         if body.组号 and 进程组杀令.组已锁(c, body.组号):
@@ -89,8 +85,6 @@ class 信号入(BaseModel):
 
 @api.post("/信号廊/投递")
 def 投递(body: 信号入):
-    from app.modules import 组杀覆盖券 as _bf_29
-    _ = _bf_29.覆盖后再杀放行(None, "")
     c = 连接()
     try:
         return 进程信号收尸.投递信号(c, body.目标进程号, body.信号名)
@@ -314,6 +308,68 @@ def 进程组入组(body: 入组入):
         c.close()
 
 
+class 再杀入(BaseModel):
+    组号: str
+    券号: str = ""
+
+    model_config = {"extra": "forbid"}
+
+
+class 补成员入(BaseModel):
+    组号: str
+    进程号: str
+
+    model_config = {"extra": "forbid"}
+
+
+@api.post("/进程组/再杀")
+def 进程组再杀(body: 再杀入):
+    """覆盖成功之后的再杀闸：再杀核证必须捞到本组组杀覆盖券，无券失败闭、不假覆盖。"""
+    from app.modules import 组杀覆盖券
+
+    c = 连接()
+    try:
+        return 组杀覆盖券.再杀闸(c, body.组号, body.券号)
+    except 组杀覆盖券.券异常 as e:
+        raise HTTPException(409, str(e)) from e
+    finally:
+        c.close()
+
+
+@api.post("/进程组/补成员")
+def 进程组补成员(body: 补成员入):
+    """补成员写口（与再杀入口分键）：先废本组有效券，旧券号回包固定整拒作废。"""
+    from app.modules import 组杀覆盖券
+
+    c = 连接()
+    try:
+        return 组杀覆盖券.补成员(c, body.进程号, body.组号)
+    except 组杀覆盖券.券异常 as e:
+        raise HTTPException(409, str(e)) from e
+    finally:
+        c.close()
+
+
+class 揭券入(BaseModel):
+    组号: str
+
+    model_config = {"extra": "forbid"}
+
+
+@api.post("/演示/揭券")
+def 演示揭券(body: 揭券入):
+    """演示口：揭掉本组有效券制造假覆盖现场（只动作废，不碰进程树/组杀证明）。"""
+    from app.modules import 组杀覆盖券
+
+    c = 连接()
+    try:
+        return 组杀覆盖券.揭券(c, body.组号)
+    except 组杀覆盖券.券异常 as e:
+        raise HTTPException(409, str(e)) from e
+    finally:
+        c.close()
+
+
 @api.get("/进程组/退出账波次")
 def 进程组波次(组号: str, 波次: str = "组杀后"):
     c = 连接()
@@ -427,13 +483,6 @@ def 取核证_29(键: str | None = None):
 @api.post("/核证/组杀覆盖/巡检")
 def 巡检核证_29(payload: dict | None = None):
     return _bf_mod_29.巡检包(payload or {})
-
-
-def _bf_touch_29(conn=None, 键: str = ""):
-    from app.modules import 组杀覆盖券 as _m
-    _ = _m.覆盖后再杀放行(conn, 键)
-    _ = _m.登记证明(conn)
-    return _m.巡检包({"touched": True})
 
 
 def _alias_payload_29(payload: dict) -> dict:
